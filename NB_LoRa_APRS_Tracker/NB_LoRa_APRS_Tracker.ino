@@ -114,6 +114,17 @@ void recordTxAirtime(uint32_t airtimeMs) {
 double lastHeading = 0.0;
 bool firstFixSent = false;
 
+// Keep the GPS UART drained during random back-off periods.
+void waitWhileReadingGps(uint32_t waitMs) {
+  uint32_t started = millis();
+  while ((uint32_t)(millis() - started) < waitMs) {
+    while (Serial1.available() > 0) {
+      gps.encode(Serial1.read());
+    }
+    delay(1);
+  }
+}
+
 // Check for LoRa activity before transmitting. CAD uses the radio's current
 // LoRa settings. If CAD reports an error, fail closed and do not transmit.
 bool listenBeforeTransmit() {
@@ -140,7 +151,7 @@ bool listenBeforeTransmit() {
     if (attempt < LBT_MAX_ATTEMPTS) {
       uint32_t backoffMs = random(LBT_BACKOFF_MIN_MS,
                                   LBT_BACKOFF_MAX_MS + 1);
-      delay(backoffMs);
+      waitWhileReadingGps(backoffMs);
     }
   }
 
@@ -349,7 +360,7 @@ void loop() {
 
   if (shouldTx) {
     // Desynchronise trackers that happen to beacon at the same time.
-    delay(random(0, 501));
+    waitWhileReadingGps(random(0, 501));
 
     if (!listenBeforeTransmit()) {
       delay(25);
