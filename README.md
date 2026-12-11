@@ -1,23 +1,23 @@
-# 169 MHz Narrowband LoRa APRS
+# 169 MHz LoRa APRS
 
-A private LoRa APRS-style tracker and Wi-Fi iGate project using the
-RadioLib LoRa APRS packet format. This is a narrowband 169 MHz setup, not
-the conventional 144.800 MHz amateur APRS frequency.
+This repository contains the firmware for a small, private LoRa APRS-style
+tracking setup. It has two parts: a tracker and an ESP32 iGate.
 
-## Repository contents
+It uses 169 MHz, not the usual 144.800 MHz amateur APRS frequency.
 
-- [Tracker firmware](NB_LoRa_APRS_Tracker/NB_LoRa_APRS_Tracker.ino)
-  - nRF52840-based tracker with GPS, optional SSD1306 OLED, battery telemetry,
-    and an SX1262-based E22-170M22S radio.
-- [ESP32 CBAPRS iGate firmware](NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino)
-  - Receives LoRa APRS packets and forwards accepted packets to the configured
-    CBAPRS/APRS-IS server over Wi-Fi.
-- `169MHz_NB_LoRa_APRS_Package.zip`
-  - Packaged project files.
+## What's here
 
-## Radio profile
+- [Tracker firmware](NB_LoRa_APRS_Tracker/NB_LoRa_APRS_Tracker.ino) – runs on
+  the nRF52840 board and reads position data from a GPS. An SSD1306 OLED is
+  supported.
+- [iGate firmware](NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino) – runs on an
+  ESP32, receives packets from the radio and passes them to the configured
+  CBAPRS/APRS-IS server over Wi-Fi.
+- `169MHz_NB_LoRa_APRS_Package.zip` – a packaged copy of the project.
 
-The tracker default profile is currently:
+## Radio settings
+
+The tracker is currently set to:
 
 | Setting | Value |
 |---|---:|
@@ -26,77 +26,68 @@ The tracker default profile is currently:
 | Spreading factor | SF7 |
 | Coding rate | 4/5 |
 | Sync word | 0x12 |
-| Configured TX power | +22 dBm |
+| TX power setting | +22 dBm |
 
-The tracker has two compile-time profiles:
+The iGate needs to use the same frequency, bandwidth, spreading factor, coding
+rate and sync word.
 
-- **Default SRD profile:** 169.4375 MHz with the 1% airtime-spacing placeholder
-  enabled.
-- **Licensed profile:** uncomment `#define LICENSED_MODE` and set
-  `LICENSED_FREQ_MHZ` to the frequency on your actual authorisation. It
-  disables the 1% limiter in this firmware profile. Do not enable it until
-  you have the relevant authorisation and have configured the permitted
-  operating parameters.
+The tracker defaults to the 169.4375 MHz profile. Its optional
+`LICENSED_MODE` profile is for use only when you have the relevant
+authorisation. Set `LICENSED_FREQ_MHZ` to the frequency on that authorisation
+before enabling it. This profile disables the firmware's 1% transmission
+limiter; it does not check or enforce the conditions of an authorisation.
 
-The configured +22 dBm is conducted radio output, not ERP. Antenna gain,
-feed-line loss and the applicable licence/SRD conditions must be included
-when checking the permitted radiated power. The firmware settings alone do
-not establish regulatory compliance.
+The +22 dBm setting is the radio's conducted output power, not ERP. Antenna
+gain and cable losses affect the radiated power, and the permitted limits
+depend on the applicable UK rules or your authorisation. Having these values
+in the firmware does not, by itself, make a setup compliant.
 
-The iGate sketch has its own radio settings. Keep its frequency, bandwidth,
-spreading factor, coding rate and sync word matched to the tracker. Its
-radio settings are 169.4375 MHz, 15.6 kHz, SF7, 4/5 and sync word 0x12,
-matching the tracker defaults.
+## Building the tracker
 
-## Tracker setup
+Open
+`NB_LoRa_APRS_Tracker/NB_LoRa_APRS_Tracker.ino` in the Arduino IDE and install
+these libraries:
 
-1. Open `NB_LoRa_APRS_Tracker/NB_LoRa_APRS_Tracker.ino` in the Arduino IDE
-   or your preferred Arduino-compatible build environment.
-2. Install the required libraries:
-   - RadioLib
-   - TinyGPSPlus
-   - Adafruit SSD1306
-   - Adafruit GFX Library
-3. Set `CALLSIGN` and `SSID` for your station.
-4. Select the optional compile-time features:
-   - `WALKING_MODE` for the walking/hiking SmartBeaconing profile.
-   - `USE_OLED` for the SSD1306 display (enabled by default).
-   - `LICENSED_MODE` only when using the separately configured authorised
-     frequency profile.
-5. Check that the board, GPS UART, SPI, I²C and radio pin assignments in the
-   sketch match the actual tracker hardware before compiling and transmitting.
+- RadioLib
+- TinyGPSPlus
+- Adafruit SSD1306
+- Adafruit GFX Library
 
-The tracker sketch currently configures its nRF52840 SPI pins and radio
-control pins directly in the source. Its OLED I²C pins and battery-sense input
-are also defined there.
+Set `CALLSIGN` and `SSID` in the sketch. The optional build settings are:
 
-## ESP32 iGate setup
+- `WALKING_MODE` – uses the walking/hiking SmartBeaconing profile.
+- `USE_OLED` – enables the SSD1306 display (enabled by default).
+- `LICENSED_MODE` – selects the separately configured licensed profile.
 
-1. Open `NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino`.
-2. Enter your Wi-Fi SSID and password.
-3. Set `IGATE_CALL` and the appropriate APRS-IS passcode for that callsign.
-   Replace all example credentials before connecting.
-4. Confirm the configured CBAPRS host and port are appropriate for your
-   service.
-5. Verify the ESP32 GPIO assignments against your actual breadboard wiring.
-   The sketch currently uses NSS=5, DIO1=26, NRST=14 and BUSY=27, with RF
-   switch control pins 32 and 33.
-6. Match the iGate radio settings to the tracker as described above.
+Check the pin assignments in the sketch against your tracker board before
+building. The SPI and radio control pins, GPS UART, OLED I²C pins and battery
+sense input are set in the source.
 
-The iGate validates the three-byte LoRa APRS prefix (`<\\xff\\x01`), removes
-that prefix, adds a `,qAR,<IGATE_CALL>` path element, and forwards the packet
-when the APRS-IS connection is available.
+## Setting up the iGate
 
-## Duty-cycle accounting note
+Open
+`NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino` and fill in your Wi-Fi
+details, callsign and APRS-IS passcode. Replace the example credentials before
+using it. Check the CBAPRS server address and port as well.
 
-The tracker's current 1% mode uses a simple transmission-airtime-times-100
-minimum interval as a placeholder. It is **not** a rolling-window airtime
-ledger and should not be treated as a complete duty-cycle compliance
-implementation. Replace it with the intended rolling-window accounting and
-verify the applicable UK authorisation and operating conditions before use.
+The sketch currently assigns NSS=5, DIO1=26, NRST=14 and BUSY=27, with RF
+switch control on pins 32 and 33. Check these against the actual ESP32
+breadboard wiring rather than assuming they match your setup.
 
-## Packet compatibility
+The iGate looks for the three-byte LoRa APRS prefix (`<\\xff\\x01`), strips
+it from the received packet and adds the `,qAR,<IGATE_CALL>` path before
+forwarding the packet when the APRS-IS connection is available.
 
-The tracker uses RadioLib's LoRa APRS client and packet framing. The iGate
-expects the LoRa APRS binary prefix and forwards the decoded TNC2 packet
-content. Both ends must use matching LoRa PHY settings for reception.
+## Duty cycle
+
+The tracker's 1% setting currently spaces transmissions using an airtime
+times 100 calculation. This is a basic placeholder, not a rolling-window
+duty-cycle tracker, so don't rely on it as proof that a transmission schedule
+meets the applicable rules. The correct limits and accounting depend on the
+frequency and the terms of the relevant UK rules or authorisation.
+
+## Packet format
+
+The tracker uses RadioLib's LoRa APRS client and framing. The iGate expects
+the LoRa APRS binary prefix and forwards the packet content in TNC2 form.
+The tracker and iGate need matching radio settings to communicate.
