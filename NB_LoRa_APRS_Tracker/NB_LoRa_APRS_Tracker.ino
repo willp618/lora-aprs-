@@ -122,19 +122,19 @@ bool listenBeforeTransmit() {
     int16_t cadState = radio.scanChannel();
 
     if (cadState == RADIOLIB_CHANNEL_FREE) {
-      Serial.printf("LBT: channel clear (attempt %u)\\n", attempt);
+      Serial.printf("LBT: channel clear (attempt %u)\n", attempt);
       radio.standby();
       return true;
     }
 
     if (cadState != RADIOLIB_LORA_DETECTED) {
-      Serial.printf("LBT: CAD error %d; transmission deferred\\n", cadState);
+      Serial.printf("LBT: CAD error %d; transmission deferred\n", cadState);
       radio.sleep();
       lastLbtDeferMs = millis();
       return false;
     }
 
-    Serial.printf("LBT: LoRa activity detected (attempt %u/%u)\\n",
+    Serial.printf("LBT: LoRa activity detected (attempt %u/%u)\n",
                   attempt, LBT_MAX_ATTEMPTS);
 
     if (attempt < LBT_MAX_ATTEMPTS) {
