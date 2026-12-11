@@ -177,17 +177,17 @@ void gatePacketToAprsIs(const String& packet) {
     return;
   }
 
-  uint32_t now = millis();
-  if (isDuplicate(packet, now)) {
-    Serial.println("RX duplicate ignored.");
-    return;
-  }
-
-  Serial.printf("RX RSSI %.1f dBm, SNR %.1f dB: %s\n",
+  Serial.printf("RX RSSI %.1f dBm, SNR %.1f dB: %s\\n",
                 radio.getRSSI(), radio.getSNR(), packet.c_str());
 
   if (!client.connected() || !aprsIsVerified) {
     Serial.println("Packet received but not gated: APRS-IS is not verified.");
+    return;
+  }
+
+  uint32_t now = millis();
+  if (isDuplicate(packet, now)) {
+    Serial.println("RX duplicate ignored.");
     return;
   }
 
@@ -197,19 +197,22 @@ void gatePacketToAprsIs(const String& packet) {
                        IGATE_CALL + packet.substring(colon);
 
   client.print(gatedPacket);
-  client.print("\r\n");
+  client.print("\\r\\n");
   Serial.println("Gated to APRS-IS: " + gatedPacket);
 }
 
 void serviceRadio() {
   if (!radioIrqFlag) {
-    // Recover the receiver if starting RX previously failed.
-    uint32_t now = millis();
-    if ((uint32_t)(now - lastRadioRestartMs) >= RADIO_RESTART_MS) {
-      lastRadioRestartMs = now;
+    // Only restart after a reported RX restart failure; do not disturb normal reception.
+    if (radioNeedsRestart &&
+        (uint32_t)(millis() - lastRadioRestartMs) >= RADIO_RESTART_MS) {
+      lastRadioRestartMs = millis();
       int state = radio.startReceive();
-      if (state != RADIOLIB_ERR_NONE) {
-        Serial.printf("Radio restart failed: %d\n", state);
+      if (state == RADIOLIB_ERR_NONE) {
+        radioNeedsRestart = false;
+        Serial.println("Radio receive mode restored.");
+      } else {
+        Serial.printf("Radio restart failed: %d\\n", state);
       }
     }
     return;
@@ -234,13 +237,16 @@ void serviceRadio() {
   } else if (state == RADIOLIB_ERR_CRC_MISMATCH) {
     Serial.println("RX CRC error; packet discarded.");
   } else {
-    Serial.printf("Radio receive error: %d\n", state);
+    Serial.printf("Radio receive error: %d\\n", state);
   }
 
   int restartState = radio.startReceive();
   if (restartState != RADIOLIB_ERR_NONE) {
-    Serial.printf("Could not return radio to receive mode: %d\n", restartState);
+    Serial.printf("Could not return radio to receive mode: %d\\n", restartState);
+    radioNeedsRestart = true;
     lastRadioRestartMs = millis();
+  } else {
+    radioNeedsRestart = false;
   }
 }
 
