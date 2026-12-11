@@ -79,6 +79,13 @@ SX1262 radio = new Module(45, 10, 9, 29, customSPI); // CS=45, DIO1=10, RST=9, B
 APRSClient aprs(&radio);
 TinyGPSPlus gps;
 
+// Listen-before-talk (SX1262 CAD) settings.
+const uint8_t LBT_MAX_ATTEMPTS = 5;
+const uint32_t LBT_BACKOFF_MIN_MS = 400;
+const uint32_t LBT_BACKOFF_MAX_MS = 1500;
+const uint32_t LBT_DEFER_RETRY_MS = 5000;
+uint32_t lastLbtDeferMs = 0;
+
 // State tracking
 uint32_t lastTxMs = 0;
 uint32_t lastUiMs = 0;
@@ -106,6 +113,42 @@ void recordTxAirtime(uint32_t airtimeMs) {
 }
 double lastHeading = 0.0;
 bool firstFixSent = false;
+
+// Check for LoRa activity before transmitting. CAD uses the radio's current
+// LoRa settings. If CAD reports an error, fail closed and do not transmit.
+bool listenBeforeTransmit() {
+  for (uint8_t attempt = 1; attempt <= LBT_MAX_ATTEMPTS; attempt++) {
+    radio.standby();
+    int16_t cadState = radio.scanChannel();
+
+    if (cadState == RADIOLIB_CHANNEL_FREE) {
+      Serial.printf("LBT: channel clear (attempt %u)\\n", attempt);
+      radio.standby();
+      return true;
+    }
+
+    if (cadState != RADIOLIB_LORA_DETECTED) {
+      Serial.printf("LBT: CAD error %d; transmission deferred\\n", cadState);
+      radio.sleep();
+      lastLbtDeferMs = millis();
+      return false;
+    }
+
+    Serial.printf("LBT: LoRa activity detected (attempt %u/%u)\\n",
+                  attempt, LBT_MAX_ATTEMPTS);
+
+    if (attempt < LBT_MAX_ATTEMPTS) {
+      uint32_t backoffMs = random(LBT_BACKOFF_MIN_MS,
+                                  LBT_BACKOFF_MAX_MS + 1);
+      delay(backoffMs);
+    }
+  }
+
+  Serial.println("LBT: channel stayed busy; beacon deferred");
+  radio.sleep();
+  lastLbtDeferMs = millis();
+  return false;
+}
 
 float readBatteryVoltage() {
   analogReference(AR_INTERNAL_3_0);
@@ -172,6 +215,7 @@ void updateOled(float vbat, int batPct, uint32_t nextInSec, bool isTxNow) {
 void setup() {
   Serial.begin(115200);
   Serial1.begin(9600); // FakeTec GPS UART (RX=P0.20 / 20, TX=P0.22 / 22)
+  randomSeed(micros() ^ analogRead(VBAT_PIN));
 
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
@@ -297,7 +341,21 @@ void loop() {
     shouldTx = false;
   }
 
+  // Avoid hammering CAD if the channel was recently busy.
+  if (lastLbtDeferMs != 0 &&
+      (uint32_t)(now - lastLbtDeferMs) < LBT_DEFER_RETRY_MS) {
+    shouldTx = false;
+  }
+
   if (shouldTx) {
+    // Desynchronise trackers that happen to beacon at the same time.
+    delay(random(0, 501));
+
+    if (!listenBeforeTransmit()) {
+      delay(25);
+      return;
+    }
+
     float vbat = readBatteryVoltage();
     int batPct = estimateBatteryPercent(vbat);
 
@@ -319,6 +377,7 @@ void loop() {
 
     if (state == RADIOLIB_ERR_NONE) {
       lastTxMs = millis();
+      lastLbtDeferMs = 0;
       lastHeading = heading;
       firstFixSent = true;
       txCount++;
