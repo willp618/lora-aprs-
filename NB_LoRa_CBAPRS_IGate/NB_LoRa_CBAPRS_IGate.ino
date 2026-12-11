@@ -177,7 +177,7 @@ void gatePacketToAprsIs(const String& packet) {
     return;
   }
 
-  Serial.printf("RX RSSI %.1f dBm, SNR %.1f dB: %s\\n",
+  Serial.printf("RX RSSI %.1f dBm, SNR %.1f dB: %s\n",
                 radio.getRSSI(), radio.getSNR(), packet.c_str());
 
   if (!client.connected() || !aprsIsVerified) {
@@ -197,7 +197,7 @@ void gatePacketToAprsIs(const String& packet) {
                        IGATE_CALL + packet.substring(colon);
 
   client.print(gatedPacket);
-  client.print("\\r\\n");
+  client.print("\r\n");
   Serial.println("Gated to APRS-IS: " + gatedPacket);
 }
 
@@ -212,7 +212,7 @@ void serviceRadio() {
         radioNeedsRestart = false;
         Serial.println("Radio receive mode restored.");
       } else {
-        Serial.printf("Radio restart failed: %d\\n", state);
+        Serial.printf("Radio restart failed: %d\n", state);
       }
     }
     return;
@@ -237,12 +237,12 @@ void serviceRadio() {
   } else if (state == RADIOLIB_ERR_CRC_MISMATCH) {
     Serial.println("RX CRC error; packet discarded.");
   } else {
-    Serial.printf("Radio receive error: %d\\n", state);
+    Serial.printf("Radio receive error: %d\n", state);
   }
 
   int restartState = radio.startReceive();
   if (restartState != RADIOLIB_ERR_NONE) {
-    Serial.printf("Could not return radio to receive mode: %d\\n", restartState);
+    Serial.printf("Could not return radio to receive mode: %d\n", restartState);
     radioNeedsRestart = true;
     lastRadioRestartMs = millis();
   } else {
