@@ -11,13 +11,14 @@ It uses 169 MHz, not the usual 144.800 MHz amateur APRS frequency.
   the nRF52840 board and reads position data from a GPS. An SSD1306 OLED is
   supported.
 - [iGate firmware](NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino) – runs on an
-  ESP32, receives packets from the radio and passes them to the configured
+  ESP32, receives LoRa APRS packets and forwards them to the configured
   CBAPRS/APRS-IS server over Wi-Fi.
-- `169MHz_NB_LoRa_APRS_Package.zip` – a packaged copy of the project.
+- `169MHz_NB_LoRa_APRS_Package.zip` – a packaged copy of the project. Check
+  that it is refreshed when firmware changes are made.
 
 ## Radio settings
 
-The tracker is currently set to:
+The tracker and iGate are configured to use the same LoRa profile:
 
 | Setting | Value |
 |---|---:|
@@ -26,10 +27,7 @@ The tracker is currently set to:
 | Spreading factor | SF7 |
 | Coding rate | 4/5 |
 | Sync word | 0x12 |
-| TX power setting | +22 dBm |
-
-The iGate needs to use the same frequency, bandwidth, spreading factor, coding
-rate and sync word.
+| Tracker TX power setting | +22 dBm |
 
 The tracker defaults to the 169.4375 MHz profile. Its optional
 `LICENSED_MODE` profile is for use only when you have the relevant
@@ -66,17 +64,42 @@ sense input are set in the source.
 ## Setting up the iGate
 
 Open
-`NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino` and fill in your Wi-Fi
-details, callsign and APRS-IS passcode. Replace the example credentials before
-using it. Check the CBAPRS server address and port as well.
+`NB_LoRa_CBAPRS_IGate/NB_LoRa_CBAPRS_IGate.ino` and replace the example
+Wi-Fi SSID/password, iGate callsign and APRS-IS passcode. Check the configured
+CBAPRS server hostname and port before uploading.
 
-The sketch currently assigns NSS=5, DIO1=26, NRST=14 and BUSY=27, with RF
-switch control on pins 32 and 33. Check these against the actual ESP32
-breadboard wiring rather than assuming they match your setup.
+The current sketch assumes NSS=5, DIO1=26, NRST=14 and BUSY=27, with RF
+switch control on pins 32 and 33. These are retained from the existing sketch;
+they have not been independently confirmed against the physical ESP32
+breadboard wiring. Verify the wiring before powering the radio.
 
-The iGate looks for the three-byte LoRa APRS prefix (`<\\xff\\x01`), strips
-it from the received packet and adds the `,qAR,<IGATE_CALL>` path before
-forwarding the packet when the APRS-IS connection is available.
+### iGate behaviour
+
+The iGate is receive-only. It uses RadioLib's DIO1 interrupt notification and
+returns the SX1262 to receive mode after processing each packet. It is
+configured to:
+
+- receive the LoRa APRS binary framing prefix (`<0xFF><0x01>`) and pass the
+  remaining TNC2 packet to the APRS-IS forwarding logic;
+- connect to Wi-Fi and retry after a disconnection;
+- connect to the configured APRS-IS server, send its login and wait for a
+  verified login response before forwarding;
+- reject malformed TNC2 packets and packets with `NOGATE`, `RFONLY`,
+  `TCPIP` or existing `qAR`/`qAO` path markers;
+- suppress repeated packets held in a small in-memory duplicate cache for
+  30 seconds; and
+- add the `,qAR,<IGATE_CALL>` third-party path when forwarding to APRS-IS.
+
+Serial diagnostics include radio initialisation and receive errors, received
+packet RSSI/SNR, Wi-Fi/APRS-IS connection state, login status and forwarding
+decisions.
+
+This is a lightweight adaptation of the receive/reconnect approach used by
+the CA2RXU LoRa APRS iGate project, not a complete import of CA2RXU. It does
+not currently include CA2RXU's full configuration, filtering or packet
+management features. The duplicate cache is volatile and is lost on reboot.
+The sketch has not yet been verified on the physical ESP32/radio wiring, so
+compile and test it with the actual board before relying on it.
 
 ## Duty cycle
 
