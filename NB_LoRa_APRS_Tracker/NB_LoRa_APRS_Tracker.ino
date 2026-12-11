@@ -2,6 +2,7 @@
 #include <Wire.h>
 #include <RadioLib.h>
 #include <TinyGPSPlus.h>
+#include <math.h>
 
 // =====================================================================
 // FEATURE & PROFILE TOGGLES
@@ -21,13 +22,19 @@
 #endif
 
 // Frequency & Duty Cycle Profile
+// Set this only to the frequency stated on your actual authorisation.
+// Keep at 0.0 until you have that authorisation.
+#define LICENSED_FREQ_MHZ  0.0
+#define LICENSED_TX_POWER  22
+#define SRD_TX_POWER       22
+
 #ifdef LICENSED_MODE
-  #define LORA_FREQ        165.000   // Replace with your assigned licensed MHz
-  #define LORA_POWER       22        // Full +22 dBm E22 output
+  #define LORA_FREQ        LICENSED_FREQ_MHZ
+  #define LORA_POWER       LICENSED_TX_POWER
   #define ENFORCE_1PCT     false
 #else
-  #define LORA_FREQ        169.4375  // 169 MHz ISM SRD channel (500 mW / 1% DC)
-  #define LORA_POWER       22        // +22 dBm (~158 mW; well under 500 mW ERP)
+  #define LORA_FREQ        169.4375
+  #define LORA_POWER       SRD_TX_POWER
   #define ENFORCE_1PCT     true
 #endif
 
@@ -53,7 +60,7 @@
 #endif
 
 // Narrowband LoRa Parameters
-#define LORA_BW         15.63     // 15.63 kHz narrowband channel
+#define LORA_BW         15.6      // RadioLib SX1262 bandwidth setting (kHz)
 #define LORA_SF         7         // Spreading Factor 7
 #define LORA_CR         5         // Coding Rate 4/5
 #define LORA_SYNC       0x12      // Private/LoRa APRS sync word
@@ -77,6 +84,26 @@ uint32_t lastTxMs = 0;
 uint32_t lastUiMs = 0;
 uint32_t minDutyCycleWaitMs = 0;
 uint32_t txCount = 0;
+
+// Basic airtime x100 spacing placeholder for the 1% profile.
+// Replace this with rolling-window airtime accounting.
+bool dutyCycleAllowsTx(uint32_t nowMs) {
+#if ENFORCE_1PCT
+  return (nowMs - lastTxMs) >= minDutyCycleWaitMs;
+#else
+  (void)nowMs;
+  return true;
+#endif
+}
+
+void recordTxAirtime(uint32_t airtimeMs) {
+#if ENFORCE_1PCT
+  minDutyCycleWaitMs = airtimeMs * 100UL;
+#else
+  (void)airtimeMs;
+  minDutyCycleWaitMs = 0;
+#endif
+}
 double lastHeading = 0.0;
 bool firstFixSent = false;
 
@@ -164,6 +191,13 @@ void setup() {
   }
 #endif
 
+#ifdef LICENSED_MODE
+  if (LORA_FREQ <= 0.0) {
+    Serial.println("Set LICENSED_FREQ_MHZ to your authorised frequency before enabling LICENSED_MODE.");
+    while (true) delay(1000);
+  }
+#endif
+
   customSPI.begin();
   int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC, LORA_POWER, 8, 1.8);
   if (state != RADIOLIB_ERR_NONE) {
@@ -183,16 +217,20 @@ void setup() {
 
 void formatAprsCoords(double lat, double lon, char* latStr, char* lonStr) {
   char ns = (lat >= 0) ? 'N' : 'S';
-  lat = fabs(lat);
-  int latDeg = (int)lat;
-  double latMin = (lat - latDeg) * 60.0;
-  snprintf(latStr, 10, "%02d%05.2f%c", latDeg, latMin, ns);
+  double absLat = fabs(lat);
+  int latDeg = (int)absLat;
+  int latHundredths = (int)lround((absLat - latDeg) * 6000.0);
+  if (latHundredths >= 6000) { latDeg++; latHundredths = 0; }
+  snprintf(latStr, 10, "%02d%02d.%02d%c", latDeg,
+           latHundredths / 100, latHundredths % 100, ns);
 
   char ew = (lon >= 0) ? 'E' : 'W';
-  lon = fabs(lon);
-  int lonDeg = (int)lon;
-  double lonMin = (lon - lonDeg) * 60.0;
-  snprintf(lonStr, 11, "%03d%05.2f%c", lonDeg, lonMin, ew);
+  double absLon = fabs(lon);
+  int lonDeg = (int)absLon;
+  int lonHundredths = (int)lround((absLon - lonDeg) * 6000.0);
+  if (lonHundredths >= 6000) { lonDeg++; lonHundredths = 0; }
+  snprintf(lonStr, 11, "%03d%02d.%02d%c", lonDeg,
+           lonHundredths / 100, lonHundredths % 100, ew);
 }
 
 float headingDiff(double h1, double h2) {
@@ -255,7 +293,7 @@ void loop() {
   }
 
   // 3. Enforce strict 1% duty cycle floor in ISM mode
-  if (ENFORCE_1PCT && (now - lastTxMs) < minDutyCycleWaitMs) {
+  if (!dutyCycleAllowsTx(now)) {
     shouldTx = false;
   }
 
@@ -274,7 +312,8 @@ void loop() {
 
     radio.standby();
     uint32_t txStart = millis();
-    int state = aprs.sendPosition(latStr, lonStr, comment);
+    char destination[] = "GPS";
+    int state = aprs.sendPosition(destination, 1, latStr, lonStr, comment);
     uint32_t txDuration = millis() - txStart;
     radio.sleep();
 
@@ -283,7 +322,7 @@ void loop() {
       lastHeading = heading;
       firstFixSent = true;
       txCount++;
-      minDutyCycleWaitMs = txDuration * 100;
+      recordTxAirtime(txDuration);
       Serial.printf("TX OK: %s | Air: %lu ms | Next >= %lu s\n",
                     comment, txDuration, minDutyCycleWaitMs / 1000);
     } else {
