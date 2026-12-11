@@ -45,9 +45,8 @@ not establish regulatory compliance.
 
 The iGate sketch has its own radio settings. Keep its frequency, bandwidth,
 spreading factor, coding rate and sync word matched to the tracker. Its
-current source defaults are 169.4375 MHz, 15.63 kHz, SF7, 4/5 and sync word
-0x12; change the iGate bandwidth setting to 15.6 kHz to match the current
-tracker setting before operating them together.
+radio settings are 169.4375 MHz, 15.6 kHz, SF7, 4/5 and sync word 0x12,
+matching the tracker defaults.
 
 ## Tracker setup
 
