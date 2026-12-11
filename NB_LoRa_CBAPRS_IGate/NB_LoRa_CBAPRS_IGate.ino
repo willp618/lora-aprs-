@@ -46,6 +46,7 @@ uint32_t lastWiFiAttemptMs = 0;
 uint32_t lastAprsAttemptMs = 0;
 uint32_t lastRadioRestartMs = 0;
 bool aprsIsVerified = false;
+bool radioNeedsRestart = false;
 String serverLine;
 
 struct DuplicateEntry {
