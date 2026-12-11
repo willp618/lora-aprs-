@@ -11,7 +11,7 @@ const char* IGATE_PASS   = "12345"; // CBAPRS passcode
 
 // Narrowband LoRa Parameters (Must match tracker)
 #define LORA_FREQ   169.4375  // 169 MHz ISM SRD channel (or your licensed MHz)
-#define LORA_BW     15.63     // 15.63 kHz narrowband channel
+#define LORA_BW     15.6      // SX1262 nominal 15.6 kHz bandwidth
 #define LORA_SF     7         // Spreading Factor 7
 #define LORA_CR     5         // Coding Rate 4/5
 #define LORA_SYNC   0x12      // Private/LoRa APRS sync word
