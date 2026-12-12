@@ -61,6 +61,15 @@
 
 // Narrowband LoRa Parameters
 #define LORA_BW         15.6      // RadioLib SX1262 bandwidth setting (kHz)
+
+// One-wire RF changeover on carrier MCU_RXEN (FakeTec nRF52840 P0.08).
+// Select ONE pair: default HIGH=TX / LOW=RX.
+#define RADIO_RXEN_TX_LEVEL  HIGH
+#define RADIO_RXEN_RX_LEVEL  LOW
+// Alternative pair to test inverted carrier logic:
+// #define RADIO_RXEN_TX_LEVEL  LOW
+// #define RADIO_RXEN_RX_LEVEL  HIGH
+#define RADIO_RXEN_PIN       8
 #define LORA_SF         7         // Spreading Factor 7
 #define LORA_CR         5         // Coding Rate 4/5
 #define LORA_SYNC       0x12      // Private/LoRa APRS sync word
@@ -224,6 +233,8 @@ void updateOled(float vbat, int batPct, uint32_t nextInSec, bool isTxNow) {
 #endif
 
 void setup() {
+  pinMode(RADIO_RXEN_PIN, OUTPUT);
+  digitalWrite(RADIO_RXEN_PIN, RADIO_RXEN_RX_LEVEL);
   Serial.begin(115200);
   Serial1.begin(9600); // FakeTec GPS UART (RX=P0.20 / 20, TX=P0.22 / 22)
   randomSeed(micros() ^ analogRead(VBAT_PIN));
@@ -382,7 +393,10 @@ void loop() {
     radio.standby();
     uint32_t txStart = millis();
     char destination[] = "GPS";
+    digitalWrite(RADIO_RXEN_PIN, RADIO_RXEN_TX_LEVEL);
+    delay(2);  // Allow carrier RF changeover to settle.
     int state = aprs.sendPosition(destination, 1, latStr, lonStr, comment);
+    digitalWrite(RADIO_RXEN_PIN, RADIO_RXEN_RX_LEVEL);
     uint32_t txDuration = millis() - txStart;
     radio.sleep();
 
