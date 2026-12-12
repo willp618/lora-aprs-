@@ -23,8 +23,14 @@ static const int RADIO_CS_PIN   = 5;
 static const int RADIO_DIO1_PIN = 26;
 static const int RADIO_RST_PIN  = 14;
 static const int RADIO_BUSY_PIN = 27;
-static const int RADIO_RXEN_PIN = 32;
-static const int RADIO_TXEN_PIN = 33;
+// Single carrier MCU_RXEN control. GPIO32 is a provisional LOLIN32 pin choice.
+static const int RADIO_MCU_RXEN_PIN = 32;
+// Select ONE pair: default HIGH=TX / LOW=RX.
+#define RADIO_RXEN_TX_LEVEL  HIGH
+#define RADIO_RXEN_RX_LEVEL  LOW
+// Alternative pair to test inverted carrier logic:
+// #define RADIO_RXEN_TX_LEVEL  LOW
+// #define RADIO_RXEN_RX_LEVEL  HIGH
 
 SX1262 radio = new Module(RADIO_CS_PIN, RADIO_DIO1_PIN,
                           RADIO_RST_PIN, RADIO_BUSY_PIN);
@@ -259,8 +265,8 @@ void setup() {
   lastWiFiAttemptMs = millis();
   Serial.println("Starting Wi-Fi and NB-LoRa APRS iGate.");
 
-  // Keep the existing RF switch GPIO assumptions, but set them before radio.begin().
-  radio.setRfSwitchPins(RADIO_RXEN_PIN, RADIO_TXEN_PIN);
+  pinMode(RADIO_MCU_RXEN_PIN, OUTPUT);
+  digitalWrite(RADIO_MCU_RXEN_PIN, RADIO_RXEN_RX_LEVEL);
 
   int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR,
                           LORA_SYNC, LORA_POWER, 8, 1.8);
