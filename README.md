@@ -57,9 +57,16 @@ Set `CALLSIGN` and `SSID` in the sketch. The optional build settings are:
 - `USE_OLED` – enables the SSD1306 display (enabled by default).
 - `LICENSED_MODE` – selects the separately configured licensed profile.
 
-Check the pin assignments in the sketch against your tracker board before
-building. The SPI and radio control pins, GPS UART, OLED I²C pins and battery
-sense input are set in the source.
+The tracker radio carrier's single RF changeover control is connected to
+nRF52840 P0.08 (`RADIO_RXEN_PIN`). The firmware has two selectable polarity
+pairs (`RADIO_RXEN_TX_LEVEL` and `RADIO_RXEN_RX_LEVEL`): it currently
+defaults to HIGH for transmit and LOW for receive. If the carrier switches
+the other way, comment out that pair and enable the alternative pair in the
+sketch. The polarity has not yet been confirmed by a hardware test.
+
+Check the remaining pin assignments in the sketch against your tracker board
+before building. The SPI, GPS UART, OLED I²C and battery-sense pins are set
+in the source.
 
 ## Setting up the iGate
 
@@ -68,10 +75,18 @@ Open
 Wi-Fi SSID/password, iGate callsign and APRS-IS passcode. Check the configured
 CBAPRS server hostname and port before uploading.
 
-The current sketch assumes NSS=5, DIO1=26, NRST=14 and BUSY=27, with RF
-switch control on pins 32 and 33. These are retained from the existing sketch;
-they have not been independently confirmed against the physical ESP32
-breadboard wiring. Verify the wiring before powering the radio.
+The current sketch assumes NSS=5, DIO1=26, NRST=14 and BUSY=27. The carrier
+uses one RF changeover signal, `MCU_RXEN`, rather than separate host RXEN
+and TXEN signals. The iGate currently assigns this to ESP32 GPIO32 as a
+provisional wiring choice; verify it against your actual LOLIN32/breadboard
+connections before powering the radio.
+
+Both tracker and iGate sketches contain selectable polarity pairs:
+`RADIO_RXEN_TX_LEVEL` and `RADIO_RXEN_RX_LEVEL`. They currently default
+to HIGH=transmit and LOW=receive. To test the opposite carrier polarity,
+comment out those two definitions and uncomment the alternative LOW=transmit,
+HIGH=receive pair. Only one pair must be active at a time. The actual polarity
+is not yet confirmed on hardware.
 
 ### iGate behaviour
 
