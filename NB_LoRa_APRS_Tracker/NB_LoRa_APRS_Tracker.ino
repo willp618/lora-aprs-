@@ -60,7 +60,7 @@
 #endif
 
 // Narrowband LoRa Parameters
-#define LORA_BW         15.6      // RadioLib SX1262 bandwidth setting (kHz)
+#define LORA_BW         15600     // RadioLib 8.x SX1262 bandwidth setting (Hz)
 
 // One-wire RF changeover on carrier MCU_RXEN (FakeTec nRF52840 P0.08).
 // Select ONE pair: default HIGH=TX / LOW=RX.
@@ -265,7 +265,21 @@ void setup() {
 #endif
 
   customSPI.begin();
-  int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC, LORA_POWER, 8, 1.8);
+
+  // RadioLib 8.x uses ConfigLoRa_t and integer Hz units.
+  // Preserve the previous 1.8 V TCXO setting.
+  radio.tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V8;
+
+  ConfigLoRa_t loraConfig;
+  loraConfig.frequency = (uint32_t)(LORA_FREQ * 1000000.0 + 0.5);
+  loraConfig.bandwidth = LORA_BW;
+  loraConfig.spreadingFactor = LORA_SF;
+  loraConfig.codingRate = LORA_CR;
+  loraConfig.syncWord = LORA_SYNC;
+  loraConfig.power = LORA_POWER;
+  loraConfig.preambleLength = 8;
+
+  int state = radio.begin(loraConfig);
   if (state != RADIOLIB_ERR_NONE) {
     Serial.printf("Radio init failed: %d\n", state);
     while (true) delay(1000);
